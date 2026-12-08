@@ -70,15 +70,15 @@ final class PresentationTests: XCTestCase {
                           account("b", login: .loggedOut, percent: 50, resets: now + 60),
                           account("c")])
         XCTAssertEqual(Presentation.totalLeft(s, now: now), 170)
-        XCTAssertEqual(Presentation.summary(s, now: now), "170% left across 2 accounts · 1 logged out")
+        XCTAssertEqual(Presentation.summary(s, now: now), "170% left · 2 accounts · 1 logged out")
     }
 
     func testMenuBar() {
         let a = account("a", active: true, percent: 30, resets: now + 60)
-        XCTAssertEqual(Presentation.menuBar(snapshot([a, account("b")]), now: now).title, "a 30%")
+        XCTAssertEqual(Presentation.menuBar(snapshot([a, account("b")]), now: now).title, "30%")
         XCTAssertFalse(Presentation.menuBar(snapshot([a, account("b")]), now: now).attention)
         XCTAssertTrue(Presentation.menuBar(snapshot([a, account("b", login: .loggedOut)]), now: now).attention)
-        XCTAssertEqual(Presentation.menuBar(snapshot([a], age: 600), now: now).title, "a ?")
+        XCTAssertEqual(Presentation.menuBar(snapshot([a], age: 600), now: now).title, "?")
         XCTAssertTrue(Presentation.menuBar(nil, now: now).attention)
     }
 

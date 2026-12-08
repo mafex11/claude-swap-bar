@@ -10,7 +10,10 @@ swift build -c release --arch arm64 --arch x86_64
 APP="Claude Swap.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp .build/apple/Products/Release/ClaudeSwap "$APP/Contents/MacOS/ClaudeSwap"
+# Older SwiftPM puts the universal binary under .build/apple, newer under .build/out.
+BIN=.build/apple/Products/Release/ClaudeSwap
+[ -f "$BIN" ] || BIN=.build/out/Products/Release/ClaudeSwap
+cp "$BIN" "$APP/Contents/MacOS/ClaudeSwap"
 cp packaging/Info.plist "$APP/Contents/Info.plist"
 
 [ -f packaging/AppIcon.icns ] || ./packaging/make-icon.sh

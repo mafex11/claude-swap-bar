@@ -83,20 +83,36 @@ public enum Presentation {
         s.accounts.reduce(0) { $0 + ($1.extraUsd ?? 0) }
     }
 
-    /// The text next to the menu bar icon and whether something needs attention.
-    public static func menuBar(_ s: Snapshot?, now: Double) -> (title: String, attention: Bool) {
-        guard let s else { return ("–", true) }
+    /// A few characters for the end of a compact row: "48m", "login 38h24m", "fresh".
+    public static func shortNote(_ a: Account, now: Double) -> (text: String, tone: Tone) {
+        switch a.login {
+        case .missing: return ("Not logged in", .dim)
+        case .loggedOut: return ("Logged out", .bad)
+        case .ok: break
+        }
+        if let expires = a.loginExpiresAt, expires - now < loginWarning {
+            return (expires > now ? "login \(until(expires, now: now))" : "login expired", .warn)
+        }
+        if let reset = a.sessionResetsAt, reset > now { return (until(reset, now: now), .normal) }
+        return ("fresh", .dim)
+    }
+
+    /// The menu bar item: the active account's session percent (no name: the
+    /// panel says which account it is), the gauge fill, and whether something
+    /// needs attention.
+    public static func menuBar(_ s: Snapshot?, now: Double) -> (title: String, percent: Int?, attention: Bool) {
+        guard let s else { return ("–", nil, true) }
         let out = !loggedOut(s).isEmpty
-        guard let a = s.accounts.first(where: { $0.active }) else { return ("?", true) }
-        if isStale(s, now: now) { return ("\(a.name) ?", true) }
+        guard let a = s.accounts.first(where: { $0.active }) else { return ("?", nil, true) }
+        if isStale(s, now: now) { return ("?", nil, true) }
         let pct = sessionPercent(a, now: now)
-        return ("\(a.name) \(pct)%", out || a.login != .ok)
+        return ("\(pct)%", pct, out || a.login != .ok)
     }
 
     /// One line summing a machine up.
     public static func summary(_ s: Snapshot, now: Double) -> String {
         let ok = working(s).count
-        var parts = ["\(totalLeft(s, now: now))% left across \(ok) account\(ok == 1 ? "" : "s")"]
+        var parts = ["\(totalLeft(s, now: now))% left · \(ok) account\(ok == 1 ? "" : "s")"]
         let out = loggedOut(s).count
         if out > 0 { parts.append("\(out) logged out") }
         return parts.joined(separator: " · ")

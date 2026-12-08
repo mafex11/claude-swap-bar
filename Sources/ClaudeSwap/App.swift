@@ -18,6 +18,10 @@ struct ClaudeSwapMain: App {
         // `ClaudeSwap --render status.json out.png` draws the panel to a picture
         // and exits: used for the README screenshot and to check the layout.
         let args = CommandLine.arguments
+        if args.count == 5, args[1] == "--render-icon" {
+            // `ClaudeSwap --render-icon 41 0 out.png`: the menu bar gauge, enlarged.
+            exit(MenuIcon.write(percent: Int(args[2]), attention: args[3] == "1", to: args[4]) ? 0 : 1)
+        }
         if args.count == 4, args[1] == "--render" {
             exit(Self.render(statusFile: args[2], to: args[3]) ? 0 : 1)
         }
@@ -52,8 +56,9 @@ struct ClaudeSwapMain: App {
             Panel().environmentObject(model)
         } label: {
             let bar = Presentation.menuBar(model.local.snapshot, now: model.now)
-            // Attention = an account is logged out, or claude-swap stopped ticking.
-            Image(systemName: bar.attention ? "exclamationmark.arrow.triangle.2.circlepath" : "arrow.triangle.2.circlepath")
+            // A ring that fills with the active account's session usage. A dot in
+            // the middle = an account is logged out, or claude-swap stopped ticking.
+            Image(nsImage: MenuIcon.gauge(percent: bar.percent, attention: bar.attention))
             Text(bar.title)
         }
         .menuBarExtraStyle(.window)

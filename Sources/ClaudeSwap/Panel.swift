@@ -15,25 +15,40 @@ extension Presentation.Tone {
     }
 }
 
+/// Small quiet button used across the panel.
+struct ChipStyle: ButtonStyle {
+    var prominent = false
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.caption.weight(.medium))
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .foregroundStyle(prominent ? Color.white : Color.primary)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(prominent ? Color.accentColor : Color.primary.opacity(configuration.isPressed ? 0.2 : 0.1)))
+            .opacity(enabled ? 1 : 0.45)
+            .contentShape(Rectangle())
+    }
+}
+
 struct Panel: View {
     @EnvironmentObject var model: Model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             if model.login != nil {
                 LoginView()
                 Divider()
             }
             MachineSection(machine: model.local)
             if let remote = model.remote {
-                Divider()
                 MachineSection(machine: remote)
             }
-            Divider()
             Footer()
         }
-        .padding(12)
-        .frame(width: 400)
+        .padding(14)
+        .frame(width: 320)
         .onAppear { model.opened() }
     }
 }
@@ -43,13 +58,14 @@ struct MachineSection: View {
     let machine: Machine
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text(machine.title).font(.headline)
+                Text(machine.title.uppercased())
+                    .font(.caption2.weight(.semibold)).kerning(0.6).foregroundStyle(.secondary)
                 Spacer()
                 if let s = machine.snapshot {
                     Text(Presentation.summary(s, now: model.now))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption2).foregroundStyle(.secondary)
                 }
             }
             if let problem = machine.problem {
@@ -58,17 +74,74 @@ struct MachineSection: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let s = machine.snapshot {
-                ForEach(s.accounts) { account in
-                    AccountRow(account: account, machine: machine)
+                VStack(alignment: .leading, spacing: 8) {
+                    if let active = s.accounts.first(where: { $0.active }) {
+                        ActiveCard(account: active)
+                    }
+                    VStack(spacing: 0) {
+                        ForEach(s.accounts.filter { !$0.active }) { account in
+                            AccountRow(account: account, machine: machine)
+                        }
+                    }
                 }
                 .opacity(machine.isRemote && machine.problem != nil ? 0.55 : 1)
                 let extra = Presentation.extraUSD(s)
                 if extra > 0 {
                     Text(String(format: "Extra usage this month: $%.2f", extra))
-                        .font(.caption).foregroundStyle(.secondary).padding(.top, 2)
+                        .font(.caption2).foregroundStyle(.secondary)
                 }
             }
         }
+    }
+}
+
+private func tooltip(_ account: Account, now: Double) -> String {
+    let weekly = Presentation.weekly(account, now: now)
+    return [account.email, Presentation.note(account, now: now).text,
+            weekly.isEmpty ? nil : "Weekly: \(weekly)",
+            account.checkedAt.map { "Checked \(Presentation.ago($0, now: now))" }]
+        .compactMap { $0 }.joined(separator: "\n")
+}
+
+/// The account in use: the one thing worth reading at a glance.
+struct ActiveCard: View {
+    @EnvironmentObject var model: Model
+    let account: Account
+
+    var body: some View {
+        let now = model.now
+        let percent = Presentation.sessionPercent(account, now: now)
+        let tone = Presentation.usageTone(percent)
+        let note = Presentation.note(account, now: now)
+        let weekly = Presentation.weekly(account, now: now)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(account.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                Text("IN USE")
+                    .font(.system(size: 9, weight: .bold)).kerning(0.5)
+                    .padding(.horizontal, 5).padding(.vertical, 2)
+                    .foregroundStyle(Color.accentColor)
+                    .background(Capsule().fill(Color.accentColor.opacity(0.18)))
+                Spacer()
+                if account.login == .ok {
+                    (Text("\(percent)").font(.system(size: 24, weight: .bold, design: .rounded)).monospacedDigit()
+                     + Text("%").font(.system(size: 13, weight: .semibold, design: .rounded)))
+                        .foregroundColor(tone.color)
+                }
+            }
+            if account.login == .ok {
+                UsageBar(percent: percent, tone: tone).frame(height: 6)
+            }
+            HStack {
+                Text(note.text).foregroundStyle(note.tone.color)
+                Spacer()
+                if !weekly.isEmpty { Text(weekly).foregroundStyle(.secondary) }
+            }
+            .font(.caption2).lineLimit(1)
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.07)))
+        .help(tooltip(account, now: now))
     }
 }
 
@@ -81,48 +154,44 @@ struct AccountRow: View {
     var body: some View {
         let now = model.now
         let percent = Presentation.sessionPercent(account, now: now)
-        let note = Presentation.note(account, now: now)
-        let weekly = Presentation.weekly(account, now: now)
+        let tone = Presentation.usageTone(percent)
+        let note = Presentation.shortNote(account, now: now)
+        let idle = model.busy == nil && model.login == nil
         HStack(spacing: 8) {
-            Image(systemName: "play.fill")
-                .font(.system(size: 8)).foregroundStyle(Color.accentColor)
-                .opacity(account.active ? 1 : 0)
             Text(account.name)
-                .fontWeight(account.active ? .semibold : .regular)
+                .font(.system(size: 12))
                 .foregroundStyle(account.login == .ok ? .primary : .secondary)
-                .frame(width: 78, alignment: .leading).lineLimit(1)
+                .frame(width: 72, alignment: .leading).lineLimit(1)
             if account.login == .ok {
-                UsageBar(percent: percent, tone: Presentation.usageTone(percent))
-                    .frame(width: 60, height: 6)
-                Text("\(percent)%").monospacedDigit()
-                    .foregroundStyle(Presentation.usageTone(percent).color)
-                    .frame(width: 38, alignment: .trailing)
+                UsageBar(percent: percent, tone: tone).frame(height: 4)
+                Text("\(percent)%").font(.system(size: 12, weight: .medium)).monospacedDigit()
+                    .foregroundStyle(tone.color)
+                    .frame(width: 34, alignment: .trailing)
+                if hovering, !machine.isRemote {
+                    Button("Use") { model.use(account) }
+                        .buttonStyle(ChipStyle(prominent: true)).disabled(!idle)
+                        .frame(width: 70, alignment: .trailing)
+                } else {
+                    Text(note.text).font(.caption2).monospacedDigit()
+                        .foregroundStyle(note.tone.color)
+                        .frame(width: 70, alignment: .trailing).lineLimit(1)
+                }
             } else {
-                Image(systemName: account.login == .loggedOut ? "person.crop.circle.badge.xmark" : "person.crop.circle.dashed")
-                    .foregroundStyle(note.tone.color)
-                    .frame(width: 106, alignment: .leading)
+                Text(note.text).font(.caption2).foregroundStyle(note.tone.color)
+                Spacer(minLength: 0)
+                if machine.loginHelper != nil {
+                    Button("Log in") { model.startLogin(account, on: machine) }
+                        .buttonStyle(ChipStyle()).disabled(!idle)
+                }
             }
-            Text(note.text).font(.caption).foregroundStyle(note.tone.color).lineLimit(1)
-            Spacer(minLength: 0)
-            action
         }
-        .frame(height: 22)
+        .padding(.horizontal, 10)
+        .frame(height: 26)
+        .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+            .fill(Color.primary.opacity(hovering ? 0.06 : 0)))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .help([account.email, weekly.isEmpty ? nil : "Weekly: \(weekly)",
-               account.checkedAt.map { "Checked \(Presentation.ago($0, now: now))" }]
-            .compactMap { $0 }.joined(separator: "\n"))
-    }
-
-    @ViewBuilder private var action: some View {
-        let idle = model.busy == nil && model.login == nil
-        if account.login != .ok, machine.loginHelper != nil {
-            Button("Log in") { model.startLogin(account, on: machine) }
-                .controlSize(.small).disabled(!idle)
-        } else if account.login == .ok, !account.active, !machine.isRemote, hovering {
-            Button("Use") { model.use(account) }
-                .controlSize(.small).disabled(!idle)
-        }
+        .help(tooltip(account, now: now))
     }
 }
 
@@ -135,7 +204,7 @@ struct UsageBar: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.primary.opacity(0.12))
                 Capsule().fill(tone.color)
-                    .frame(width: max(percent > 0 ? 3 : 0, geo.size.width * CGFloat(min(percent, 100)) / 100))
+                    .frame(width: max(percent > 0 ? geo.size.height : 0, geo.size.width * CGFloat(min(percent, 100)) / 100))
             }
         }
     }
@@ -204,32 +273,35 @@ struct Footer: View {
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             if let busy = model.busy {
                 HStack { ProgressView().controlSize(.small); Text(busy).font(.caption) }
             } else if let notice = model.notice {
                 Text(notice).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack {
-                Button("Refresh") { model.refresh() }.disabled(model.busy != nil)
+            HStack(spacing: 6) {
+                Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(ChipStyle()).disabled(model.busy != nil).help("Check usage now")
                 if let s = model.local.snapshot {
                     Text("Updated \(Presentation.ago(s.writtenAt, now: model.now))")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption2).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Toggle("Open at Login", isOn: Binding(get: { opensAtLogin }, set: { on in
+                Button {
                     do {
-                        if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+                        if opensAtLogin { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() }
                     } catch {
                         model.notice = "Couldn't change the login item: \(error.localizedDescription)"
                     }
                     opensAtLogin = SMAppService.mainApp.status == .enabled
-                }))
-                .toggleStyle(.checkbox)
-                Button("Quit") { NSApp.terminate(nil) }
+                } label: {
+                    Label("At login", systemImage: opensAtLogin ? "checkmark.circle.fill" : "circle")
+                }
+                .buttonStyle(ChipStyle()).help("Open Claude Swap when you log in")
+                Button { NSApp.terminate(nil) } label: { Image(systemName: "power") }
+                    .buttonStyle(ChipStyle()).help("Quit Claude Swap")
             }
-            .controlSize(.small)
         }
     }
 }
