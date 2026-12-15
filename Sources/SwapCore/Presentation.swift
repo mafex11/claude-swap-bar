@@ -65,9 +65,15 @@ public enum Presentation {
 
     /// Weekly limits, e.g. "week 38% · sonnet 12%". Windows already reset are left out.
     public static func weekly(_ a: Account, now: Double) -> String {
-        a.weekly
+        // The same all-models limit arrives as "all" (usage API) and "weekly"
+        // (status line); show it once, as "week".
+        var seen = Set<String>()
+        return a.weekly
             .filter { $0.resetsAt.map { $0 > now } ?? true }
-            .map { "\($0.label == "all" ? "week" : $0.label) \(Int($0.percent.rounded()))%" }
+            .compactMap { w -> String? in
+                let label = ["all", "weekly"].contains(w.label) ? "week" : w.label
+                return seen.insert(label).inserted ? "\(label) \(Int(w.percent.rounded()))%" : nil
+            }
             .joined(separator: " · ")
     }
 

@@ -41,7 +41,7 @@ struct ClaudeSwapMain: App {
     @MainActor
     private static func render(statusFile: String, to path: String) -> Bool {
         let model = Model(statusFile: statusFile)
-        let view = Panel().environmentObject(model)
+        let view = Panel(pinned: false).environmentObject(model)
             .background(Color(nsColor: .windowBackgroundColor))
             .environment(\.colorScheme, .dark)
         let renderer = ImageRenderer(content: view)

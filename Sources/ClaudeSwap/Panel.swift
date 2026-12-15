@@ -34,6 +34,8 @@ struct ChipStyle: ButtonStyle {
 
 struct Panel: View {
     @EnvironmentObject var model: Model
+    /// Off when drawing the panel to a picture (`--render`): there is no window to pin.
+    var pinned = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -49,6 +51,7 @@ struct Panel: View {
         }
         .padding(14)
         .frame(width: 320)
+        .background { if pinned { PinToMenuBar() } }
         .onAppear { model.opened() }
     }
 }
